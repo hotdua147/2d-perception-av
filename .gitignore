@@ -1,0 +1,26 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# dữ liệu & kết quả chạy
+data/*
+!data/README.md
+runs/*
+!runs/.gitkeep
+
+# checkpoint / trọng số mô hình — không đưa lên git
+weights/*
+!weights/README.md
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.engine
+*.trt
+
+# video / mã ngoài
+*.mp4
+*.avi
+third_party/SCNN_Pytorch/

@@ -1,0 +1,7 @@
+# Template dataset BDD100K cho Ultralytics YOLOv8.
+# Trường `path` được điền tự động (đường dẫn tuyệt đối) từ
+# detection.dataset.root trong configs/default.yaml khi chạy main.py.
+train: images/train
+val: images/val
+nc: 10
+names: ['bike', 'bus', 'car', 'motor', 'person', 'rider', 'traffic light', 'traffic sign', 'train', 'truck']

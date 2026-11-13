@@ -1,0 +1,130 @@
+# =====================================================================
+#  Self-Driving Car Perception — cấu hình chung cho toàn bộ dự án
+#  Mọi đường dẫn tương đối đều tính từ THƯ MỤC GỐC của dự án
+#  (thư mục chứa main.py). Có thể ghi đè bằng CLI: --set key.sub=value
+# =====================================================================
+
+project_name: self-driving-car-perception
+device: cuda            # cuda | cpu (tự động chuyển về cpu nếu không có GPU)
+runs_dir: runs          # nơi lưu checkpoint, log, kết quả export
+
+# ---------------------------------------------------------------------
+#  1) PHÂN ĐOẠN NGỮ NGHĨA — DeepLabV3-ResNet50 (BDD100K, 19 lớp)
+# ---------------------------------------------------------------------
+segmentation:
+  dataset:
+    root: data/bdd100k_seg          # cần có images/{train,val} và labels/{train,val}
+    num_classes: 19
+    image_size: [512, 1024]         # [H, W] khi huấn luyện
+    ignore_index: 255
+    class_weights: assets/class_weights/deeplab_class_weights.npy
+
+  dataloader:
+    batch_size: 2
+    num_workers: 2
+    shuffle: true
+
+  model:
+    backbone: resnet50
+    pretrained_backbone: true
+    use_aux: false
+    freeze_backbone: true
+    unfreeze_epoch: 20                       # freeze backbone trong 20 epoch đầu
+    unfreeze_layers: ["layer3", "layer4"]    # sau đó chỉ mở layer3, layer4
+
+  training:
+    epochs: 100
+    learning_rate: 0.0001
+    weight_decay: 0.0001
+    optimizer: adam
+    focal_gamma: 2.0
+    scheduler: cosine            # cosine | step | null
+    resume_from: null            # đường dẫn .pth để huấn luyện tiếp
+    save_dir: runs/segmentation
+
+  export:
+    checkpoint: weights/deeplabv3_bdd100k_best.pth
+    input_size: [512, 512]       # [H, W] của ONNX / TensorRT
+    onnx_path: weights/deeplabv3_bdd100k.onnx
+    engine_path: weights/deeplabv3_bdd100k_fp16.engine
+    opset: 11
+    fp16: true
+    max_batch: 4
+
+  inference:
+    weights: weights/deeplabv3_bdd100k_best.pth   # .pth | .onnx
+    input_size: [512, 512]
+
+# ---------------------------------------------------------------------
+#  2) PHÁT HIỆN VẬT THỂ — YOLOv8m (BDD100K, 10 lớp)
+# ---------------------------------------------------------------------
+detection:
+  dataset:
+    root: data/bdd100k_yolo     # images/{train,val}, labels/{train,val}
+    data_template: configs/bdd100k_yolo.yaml
+    json_labels:                # dùng cho lệnh det-prepare
+      train: data/bdd100k_yolo/labels/train_json
+      val: data/bdd100k_yolo/labels/val_json
+
+  base_weights: yolov8m.pt     # tên chính thức -> Ultralytics tự tải; hoặc đường dẫn file
+  imgsz: 640
+
+  training:
+    project: runs/detection
+    batch: 4
+    workers: 2
+    amp: true
+    optimizer: AdamW
+    augment: true
+    phase1:                     # freeze backbone
+      name: yolov8m_freeze
+      epochs: 20
+      lr0: 0.0005
+      freeze: 10
+    phase2:                     # fine-tune toàn bộ mạng
+      name: yolov8m_finetune
+      epochs: 30
+      lr0: 0.0001
+      freeze: 0
+
+  benchmark:
+    batch: 128
+    models:                     # để trống mục nào thì bỏ qua mục đó
+      "PyTorch (.pt)": runs/detection/yolov8m_finetune/weights/best.pt
+      "ONNX (GPU)": runs/detection/yolov8m_finetune/weights/best.onnx
+      "TensorRT (FP16)": runs/detection/yolov8m_finetune/weights/best.engine
+    output_dir: results/detection
+
+  inference:
+    weights: yolov8m.pt          # .pt | .onnx | .engine; thay bằng best.pt đã fine-tune
+    conf: 0.25
+
+# ---------------------------------------------------------------------
+#  3) PHÁT HIỆN LÀN ĐƯỜNG — SCNN (tùy chọn)
+#     Gốc: github.com/XingangPan/SCNN (Lua Torch)
+#     Bản PyTorch được dùng: github.com/harryhan618/SCNN_Pytorch (xem third_party/README.md)
+# ---------------------------------------------------------------------
+lane:
+  enabled: false
+  scnn_repo: third_party/SCNN_Pytorch      # git clone harryhan618/SCNN_Pytorch vào đây
+  checkpoint: weights/scnn_exp10_best.pth
+  input_size: [800, 288]                   # [W, H]
+  # Chuẩn hóa phải khớp với checkpoint:
+  #  - exp10_best.pth (model CULane tác giả train, mặc định) -> ImageNet, như test_CULane.py
+  #  - vgg_SCNN_DULR_w9.pth (chuyển từ bản Lua gốc)        -> CULane, như demo_test.py:
+  #      mean: [0.3598, 0.3653, 0.3662], std: [0.2573, 0.2663, 0.2756]
+  mean: [0.485, 0.456, 0.406]
+  std: [0.229, 0.224, 0.225]
+  use_exist: true          # bỏ lane có xác suất tồn tại <= 0.5 (như demo_test.py)
+
+# ---------------------------------------------------------------------
+#  4) PIPELINE KẾT HỢP (YOLO + DeepLab + SCNN)
+# ---------------------------------------------------------------------
+pipeline:
+  use_detection: true
+  use_segmentation: false
+  use_lane: false
+  seg_alpha: 0.4
+  show_fps: true
+  input: data/input/input.mp4
+  output: runs/pipeline/combined_output.mp4

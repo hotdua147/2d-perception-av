@@ -1,0 +1,19 @@
+# Lõi
+torch>=2.0.0
+torchvision>=0.15.0
+ultralytics>=8.0.0
+opencv-python>=4.5.0
+numpy
+pyyaml
+pillow
+tqdm
+pandas
+matplotlib
+
+# Huấn luyện phân đoạn
+albumentations>=1.3.0
+
+# Xuất / suy luận tối ưu (tùy chọn)
+onnx
+onnxruntime-gpu      # hoặc onnxruntime nếu chỉ chạy CPU
+# tensorrt           # cài theo phiên bản CUDA của máy
