@@ -15,7 +15,7 @@ Each model can be trained, exported and run on its own, or combined into a singl
 - **One CLI** (`main.py`) for training, export, benchmarking and inference.
 - **One YAML config** (`configs/default.yaml`), with command-line overrides.
 - **Two-phase training:** the backbone is frozen first, then fine-tuned, for both DeepLabV3 and YOLOv8.
-- **Deployment export:** ONNX and TensorRT FP16 for both the segmentation and detection models.
+- **Deployment export:** TensorRT FP16 engines for both the segmentation and detection models.
 - **Combined visualization:** detection boxes, segmentation masks and lane markings drawn on the same frame, with FPS shown.
 
 ## Project Structure
@@ -96,7 +96,7 @@ The fine-tuned YOLOv8 weights are written to `runs/detection/yolov8m_finetune/we
 
 ```bash
 python main.py seg-train                       # train DeepLabV3
-python main.py seg-export --trt                # export to ONNX and TensorRT FP16
+python main.py seg-export --trt                # export to TensorRT FP16
 ```
 
 To resume training:
@@ -109,8 +109,8 @@ python main.py seg-train --set segmentation.training.resume_from=runs/segmentati
 
 ```bash
 python main.py det-train --phase all           # phase 1 (frozen backbone) + phase 2 (fine-tuning)
-python main.py det-export                      # export to ONNX and TensorRT FP16
-python main.py det-benchmark                   # compare PyTorch, ONNX and TensorRT
+python main.py det-export                      # export to TensorRT FP16
+python main.py det-benchmark                   # benchmark exported models
 ```
 
 ### Combined Inference
@@ -122,7 +122,7 @@ python main.py infer --source path/to/image.jpg --show            # single image
 python main.py infer --source 0                                   # webcam
 ```
 
-The detector accepts `.pt`, `.onnx` and `.engine` weights:
+The detector accepts both PyTorch (`.pt`) and TensorRT (`.engine`) weights:
 
 ```bash
 python main.py infer --det-weights runs/detection/yolov8m_finetune/weights/best.engine
@@ -145,7 +145,6 @@ python main.py seg-train --set device=cpu segmentation.dataloader.batch_size=4
 | Format | mAP@0.5 | mAP@0.5:0.95 | Precision | Recall | Latency (ms/img) |
 |---|---|---|---|---|---|
 | PyTorch | 0.555 | 0.321 | 0.741 | 0.496 | 7.93 |
-| ONNX (GPU) | 0.552 | 0.317 | 0.727 | 0.501 | 12.56 |
 | TensorRT FP16 | 0.552 | 0.317 | 0.728 | 0.500 | **2.52** |
 
 TensorRT FP16 is about 3× faster than PyTorch, with a negligible loss in accuracy. Per-class metrics are in `results/detection/`.
