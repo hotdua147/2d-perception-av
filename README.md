@@ -1,122 +1,162 @@
 # Self-Driving Car Perception
 
-Dự án hợp nhất từ hai dự án con:
+A modular perception pipeline for autonomous driving that combines three tasks on road-scene imagery:
 
-| Dự án cũ | Nội dung | Nay nằm ở |
-|---|---|---|
-| `deeplabv3_plus/` | Phân đoạn ngữ nghĩa BDD100K (DeepLabV3-ResNet50, 19 lớp) | `sdc/segmentation/` |
-| `ComputerVision/yolov8m/` | Phát hiện vật thể BDD100K (YOLOv8m, 10 lớp) | `sdc/detection/` |
-| `ComputerVision/fusion.py` + `run_combined_inference.ipynb` | Ghép YOLO + làn đường SCNN | `sdc/fusion/`, `sdc/lane/` |
+| Task | Model | Dataset | Classes |
+|---|---|---|---|
+| Semantic segmentation | DeepLabV3 (ResNet-50) | BDD100K | 19 |
+| Object detection | YOLOv8m | BDD100K | 10 |
+| Lane detection | SCNN (VGG-16) | CULane | 4 lanes |
 
-Mọi thứ dùng **một file cấu hình** (`configs/default.yaml`), **một CLI** (`main.py`) và
-**đường dẫn tương đối** theo thư mục dự án — không còn hard-code `/home/hotdua147/...`.
+Each model can be trained, exported and run on its own, or combined into a single inference pipeline for images, videos and webcam streams. Everything is driven by one configuration file and one command-line interface.
 
-## Cấu trúc
+## Features
+
+- **One CLI** (`main.py`) for training, export, benchmarking and inference.
+- **One YAML config** (`configs/default.yaml`), with command-line overrides.
+- **Two-phase training:** the backbone is frozen first, then fine-tuned, for both DeepLabV3 and YOLOv8.
+- **Deployment export:** ONNX and TensorRT FP16 for both the segmentation and detection models.
+- **Combined visualization:** detection boxes, segmentation masks and lane markings drawn on the same frame, with FPS shown.
+
+## Project Structure
 
 ```
 self-driving-car-project/
-├── main.py                     # CLI: seg-train, seg-export, det-*, infer
+├── main.py                 # Command-line entry point
 ├── configs/
-│   ├── default.yaml            # cấu hình chung (seg + det + lane + pipeline)
-│   └── bdd100k_yolo.yaml       # template dataset cho Ultralytics
-├── sdc/                        # package Python
-│   ├── config.py, utils.py
-│   ├── segmentation/           # dataset, model, losses, metrics, train, export, predictor, palette
-│   ├── detection/              # data (JSON→YOLO, resize), train, export, benchmark, predictor
-│   ├── lane/scnn.py            # wrapper SCNN (bản PyTorch, clone vào third_party/)
-│   └── fusion/                 # visualize (từ fusion.py) + pipeline kết hợp
-├── assets/class_weights/       # trọng số lớp cho DeepLab và YOLO
-├── weights/                    # chỗ đặt checkpoint (không đưa lên git)
-├── results/                    # log train DeepLab, CSV benchmark YOLO (kết quả cũ)
-├── notebooks/legacy/           # notebook gốc, giữ nguyên để tham khảo
-├── third_party/                # chỗ clone SCNN_Pytorch (không đưa lên git)
-├── data/                       # dữ liệu (xem data/README.md)
-└── runs/                       # checkpoint, log, export sinh ra khi chạy
+│   ├── default.yaml        # Main configuration
+│   └── bdd100k_yolo.yaml   # YOLO dataset template
+├── sdc/                    # Python package
+│   ├── segmentation/       # DeepLabV3: dataset, model, loss, metrics, training, export, inference
+│   ├── detection/          # YOLOv8: data preparation, training, export, benchmarking, inference
+│   ├── lane/               # SCNN wrapper
+│   └── fusion/             # Visualization and combined pipeline
+├── assets/class_weights/   # Class weights used to handle class imbalance
+├── results/                # Reference training logs and benchmark results
+├── notebooks/legacy/       # Original exploratory notebooks
+├── weights/                # Model checkpoints (not tracked)
+├── third_party/            # External dependencies (not tracked)
+├── data/                   # Datasets (not tracked)
+└── runs/                   # Training and inference outputs (not tracked)
 ```
 
-## Cài đặt
+## Installation
+
+Requires Python 3.9+ and PyTorch 2.0+. A CUDA-capable GPU is recommended for training; TensorRT is needed only for engine export.
 
 ```bash
+git clone https://github.com/<username>/self-driving-car-project.git
+cd self-driving-car-project
 pip install -r requirements.txt
+```
 
-# (tùy chọn) phát hiện làn đường SCNN
+To enable lane detection, clone the SCNN PyTorch implementation:
+
+```bash
 git clone https://github.com/harryhan618/SCNN_Pytorch.git third_party/SCNN_Pytorch
 ```
 
-## Sử dụng
+## Data Preparation
+
+Download [BDD100K](https://bdd-data.berkeley.edu/) and arrange it as follows:
+
+```
+data/
+├── bdd100k_seg/
+│   ├── images/{train,val}/*.jpg
+│   └── labels/{train,val}/*.png        # label IDs 0–18, 255 = ignore
+└── bdd100k_yolo/
+    ├── images/{train,val}/*.jpg
+    └── labels/{train,val}_json/*.json  # original BDD100K annotations
+```
+
+Convert the detection annotations to YOLO format:
 
 ```bash
-# --- Phân đoạn (DeepLabV3) ---
-python main.py seg-train
+python main.py det-prepare
+```
+
+Dataset paths can be changed in `configs/default.yaml`, or set when running a command, for example `--set segmentation.dataset.root=/path/to/bdd100k_seg`.
+
+## Pretrained Weights
+
+Checkpoints are not included in this repository. Place them in `weights/`:
+
+| File | Model | Source |
+|---|---|---|
+| `yolov8m.pt` | YOLOv8m (COCO) | Downloaded automatically by Ultralytics |
+| `deeplabv3_bdd100k_best.pth` | DeepLabV3 | Produced by `seg-train` |
+| `scnn_exp10_best.pth` | SCNN (CULane) | `exp10` model from [SCNN_Pytorch](https://github.com/harryhan618/SCNN_Pytorch#trained-model-provided) |
+
+The fine-tuned YOLOv8 weights are written to `runs/detection/yolov8m_finetune/weights/best.pt`. See `weights/README.md` and `third_party/README.md` for details.
+
+## Usage
+
+### Semantic Segmentation
+
+```bash
+python main.py seg-train                       # train DeepLabV3
+python main.py seg-export --trt                # export to ONNX and TensorRT FP16
+```
+
+To resume training:
+
+```bash
 python main.py seg-train --set segmentation.training.resume_from=runs/segmentation/last_model.pth
-python main.py seg-export --trt            # ONNX + TensorRT FP16
+```
 
-# --- Phát hiện (YOLOv8m) ---
-python main.py det-prepare                 # nhãn BDD100K JSON -> YOLO txt
-python main.py det-train --phase all       # phase1 (freeze 10 layer) rồi phase2 (fine-tune)
-python main.py det-export                  # best.pt -> ONNX + TensorRT FP16
-python main.py det-benchmark               # so sánh .pt / ONNX / TensorRT -> results/detection
+### Object Detection
 
-# --- Pipeline kết hợp ---
-python main.py infer --source data/input/input.mp4                 # chỉ YOLO
-python main.py infer --source data/input/input.mp4 --seg           # YOLO + DeepLab
-python main.py infer --source data/input/input.mp4 --seg --lane    # + SCNN
-python main.py infer --source path/to/image.jpg --show
-python main.py infer --source 0                                    # webcam
+```bash
+python main.py det-train --phase all           # phase 1 (frozen backbone) + phase 2 (fine-tuning)
+python main.py det-export                      # export to ONNX and TensorRT FP16
+python main.py det-benchmark                   # compare PyTorch, ONNX and TensorRT
+```
+
+### Combined Inference
+
+```bash
+python main.py infer --source data/input/input.mp4                # detection only
+python main.py infer --source data/input/input.mp4 --seg --lane   # detection + segmentation + lanes
+python main.py infer --source path/to/image.jpg --show            # single image
+python main.py infer --source 0                                   # webcam
+```
+
+The detector accepts `.pt`, `.onnx` and `.engine` weights:
+
+```bash
 python main.py infer --det-weights runs/detection/yolov8m_finetune/weights/best.engine
 ```
 
-Ghi đè bất kỳ giá trị nào trong config bằng `--set key.sub=value`, ví dụ
-`--set device=cpu segmentation.dataloader.batch_size=4`.
+Run `python main.py <command> --help` for all options.
 
-### Trọng số (không có trong repo)
+## Configuration
 
-Repo không chứa checkpoint; thư mục `weights/` đã được `.gitignore`. Xem `weights/README.md`.
+All settings are defined in `configs/default.yaml`, grouped into `segmentation`, `detection`, `lane` and `pipeline` sections. Relative paths are resolved from the project root. Any value can be overridden on the command line:
 
-- `yolov8m.pt` gốc: Ultralytics **tự tải** khi chạy lần đầu.
-- `weights/deeplabv3_bdd100k_best.pth`: checkpoint DeepLab của bạn (vd. `best_model_73.pth`).
-- `weights/scnn_exp10_best.pth`: model CULane `exp10_best.pth` có sẵn của repo SCNN_Pytorch (nếu dùng `--lane`, xem `third_party/README.md`).
-- YOLO đã fine-tune: sinh ra ở `runs/detection/yolov8m_finetune/weights/best.pt` sau khi train,
-  hoặc chép vào `weights/` rồi dùng `--det-weights weights/best.pt`.
+```bash
+python main.py seg-train --set device=cpu segmentation.dataloader.batch_size=4
+```
 
-## Kết quả cũ
+## Results
 
-- **YOLOv8m** (`results/detection/yolov8m_models_comparison_summary.csv`):
+### Object Detection (YOLOv8m, BDD100K val)
 
-  | Định dạng | mAP@0.5 | mAP@0.5:0.95 | ms/ảnh |
-  |---|---|---|---|
-  | PyTorch (.pt) | 0.5545 | 0.3214 | 7.93 |
-  | ONNX (GPU) | 0.5523 | 0.3172 | 12.56 |
-  | TensorRT FP16 | 0.5523 | 0.3171 | 2.52 |
+| Format | mAP@0.5 | mAP@0.5:0.95 | Precision | Recall | Latency (ms/img) |
+|---|---|---|---|---|---|
+| PyTorch | 0.555 | 0.321 | 0.741 | 0.496 | 7.93 |
+| ONNX (GPU) | 0.552 | 0.317 | 0.727 | 0.501 | 12.56 |
+| TensorRT FP16 | 0.552 | 0.317 | 0.728 | 0.500 | **2.52** |
 
-- **DeepLabV3**: `results/segmentation/deeplab_train_log.txt` (epoch 100: mIoU ≈ 0.30, pixel acc ≈ 0.88).
+TensorRT FP16 is about 3× faster than PyTorch, with a negligible loss in accuracy. Per-class metrics are in `results/detection/`.
 
-## Những thay đổi so với mã cũ
+### Semantic Segmentation (DeepLabV3, BDD100K val)
 
-- Gộp `config.yaml` (DeepLab) và `bdd100k.yaml` (YOLO) vào một config; data yaml của YOLO
-  được sinh tự động với đường dẫn tuyệt đối từ config.
-- `models/model.py` và hàm model trong `train.ipynb` lệch nhau → thống nhất theo cách của
-  `train.ipynb` (thay `classifier[4]`), nên checkpoint đã train vẫn nạp được.
-- Khi unfreeze backbone, scheduler được tạo lại theo optimizer mới (code cũ giữ scheduler
-  gắn với optimizer cũ nên LR không còn được điều chỉnh).
-- Pipeline dùng `YOLO()` của Ultralytics cho cả `.pt/.onnx/.engine` → có bbox với TensorRT
-  (các cell ONNXRuntime/PyCUDA cũ chưa giải mã đầu ra nên không vẽ được box).
-- YOLO nhận ảnh **BGR** (code cũ đưa RGB vào Ultralytics làm đảo kênh màu).
-- SCNN `exp10_best.pth` giờ được chuẩn hóa bằng ImageNet mean/std như `test_CULane.py` của repo
-  (notebook cũ dùng mean/std CULane, vốn chỉ dành cho model `vgg_SCNN_DULR_w9`).
-- `visualize_all` chịu được `yolo_results=None` (code cũ bị lỗi khi chạy cell ONNX).
-- Bảng màu phân đoạn cố định theo 19 lớp BDD100K thay vì random; tiền xử lý DeepLab luôn
-  có chuẩn hóa ImageNet (cell TensorRT cũ thiếu bước này).
-- `resize_and_scale.ipynb` cũ tính lại toạ độ bbox sai (nhãn YOLO đã chuẩn hóa nên không
-  đổi khi resize) → `det-prepare --resize` chỉ chép nguyên nhãn.
-- Checkpoint DeepLab lưu `last_model.pth` + `best_model.pth` thay vì một file mỗi epoch.
+After 100 epochs: **mIoU 0.300**, **pixel accuracy 0.883**. The full training log is in `results/segmentation/deeplab_train_log.txt`.
 
-## Ghi công
+## Acknowledgements
 
-- **SCNN**: Xingang Pan, Jianping Shi, Ping Luo, Xiaogang Wang, Xiaoou Tang.
-  *Spatial As Deep: Spatial CNN for Traffic Scene Understanding*, AAAI 2018 —
-  [XingangPan/SCNN](https://github.com/XingangPan/SCNN). Bản PyTorch dùng trong dự án:
-  [harryhan618/SCNN_Pytorch](https://github.com/harryhan618/SCNN_Pytorch).
-- **YOLOv8**: [Ultralytics](https://github.com/ultralytics/ultralytics).
-- **DeepLabV3**: [torchvision](https://pytorch.org/vision/stable/models/deeplabv3.html).
-- **Dữ liệu**: [BDD100K](https://bdd-data.berkeley.edu/).
+- **SCNN:** X. Pan, J. Shi, P. Luo, X. Wang, X. Tang. *Spatial As Deep: Spatial CNN for Traffic Scene Understanding.* AAAI 2018. [Official code](https://github.com/XingangPan/SCNN) · [PyTorch implementation](https://github.com/harryhan618/SCNN_Pytorch)
+- **YOLOv8:** [Ultralytics](https://github.com/ultralytics/ultralytics)
+- **DeepLabV3:** L.-C. Chen et al. *Rethinking Atrous Convolution for Semantic Image Segmentation.* 2017. Implementation from [torchvision](https://pytorch.org/vision/stable/models/deeplabv3.html)
+- **BDD100K:** F. Yu et al. *BDD100K: A Diverse Driving Dataset for Heterogeneous Multitask Learning.* CVPR 2020.
