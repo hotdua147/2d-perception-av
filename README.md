@@ -156,7 +156,13 @@ After 100 epochs: **mIoU 0.300**, **pixel accuracy 0.883**. The full training lo
 
 ## Acknowledgements
 
-- **SCNN:** X. Pan, J. Shi, P. Luo, X. Wang, X. Tang. *Spatial As Deep: Spatial CNN for Traffic Scene Understanding.* AAAI 2018. [Official code](https://github.com/XingangPan/SCNN) · [PyTorch implementation](https://github.com/harryhan618/SCNN_Pytorch)
-- **YOLOv8:** [Ultralytics](https://github.com/ultralytics/ultralytics)
-- **DeepLabV3:** L.-C. Chen et al. *Rethinking Atrous Convolution for Semantic Image Segmentation.* 2017. Implementation from [torchvision](https://pytorch.org/vision/stable/models/deeplabv3.html)
-- **BDD100K:** F. Yu et al. *BDD100K: A Diverse Driving Dataset for Heterogeneous Multitask Learning.* CVPR 2020.
+This project builds on the following works:
+
+- **SCNN** — X. Pan, J. Shi, P. Luo, X. Wang, X. Tang. *Spatial As Deep: Spatial CNN for Traffic Scene Understanding.* AAAI 2018.
+  [[arXiv]](https://arxiv.org/abs/1712.06080) [[Official code]](https://github.com/XingangPan/SCNN) [[PyTorch implementation]](https://github.com/harryhan618/SCNN_Pytorch)
+- **DeepLabV3** — L.-C. Chen, G. Papandreou, F. Schroff, H. Adam. *Rethinking Atrous Convolution for Semantic Image Segmentation.* arXiv 2017.
+  [[arXiv]](https://arxiv.org/abs/1706.05587) [[torchvision]](https://pytorch.org/vision/stable/models/deeplabv3.html)
+- **YOLOv8** — G. Jocher, A. Chaurasia, J. Qiu. *Ultralytics YOLOv8.* 2023.
+  [[Code]](https://github.com/ultralytics/ultralytics)
+- **BDD100K** — F. Yu, H. Chen, X. Wang, W. Xian, Y. Chen, F. Liu, V. Madhavan, T. Darrell. *BDD100K: A Diverse Driving Dataset for Heterogeneous Multitask Learning.* CVPR 2020.
+  [[arXiv]](https://arxiv.org/abs/1805.04687) [[Dataset]](https://bdd-data.berkeley.edu/)
